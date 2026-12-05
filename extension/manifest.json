@@ -2,24 +2,48 @@
   "manifest_version": 3,
   "name": "Texto+",
   "short_name": "Texto+",
-  "version": "1.0.0",
-  "description": "Extrae el texto de lo que ves: videos, imágenes, páginas o capturas, en cualquier idioma. Todo se procesa en tu dispositivo.",
-  "permissions": ["activeTab", "scripting", "storage", "unlimitedStorage", "contextMenus"],
+  "version": "1.1.0",
+  "description": "Toca el botón, recorta el texto que ves (video, imagen o página) y queda copiado. Cualquier idioma, todo en tu dispositivo.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "offscreen",
+    "clipboardWrite",
+    "unlimitedStorage",
+    "contextMenus"
+  ],
   "action": {
     "default_title": "Texto+: extraer texto",
-    "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png" }
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png"
+    }
   },
   "commands": {
     "_execute_action": {
-      "suggested_key": { "default": "Alt+Shift+T" },
+      "suggested_key": {
+        "default": "Alt+Shift+T"
+      },
       "description": "Seleccionar texto en la pantalla"
     }
   },
   "background": {
     "service_worker": "background.js",
-    "scripts": ["background.js"]
+    "scripts": [
+      "lib/tesseract.min.js",
+      "idiomas.js",
+      "ocr.js",
+      "background.js"
+    ]
   },
-  "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "96": "icons/icon-96.png", "128": "icons/icon-128.png" },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "96": "icons/icon-96.png",
+    "128": "icons/icon-128.png"
+  },
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
   },
@@ -27,8 +51,14 @@
     "gecko": {
       "id": "texto-plus@local",
       "strict_min_version": "142.0",
-      "data_collection_permissions": { "required": ["none"] }
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
     },
-    "gecko_android": { "strict_min_version": "142.0" }
+    "gecko_android": {
+      "strict_min_version": "142.0"
+    }
   }
 }

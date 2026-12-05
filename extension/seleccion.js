@@ -1,5 +1,6 @@
 // Texto+ (selector de área): muestra encima de la página la foto tomada al hacer clic
 // (así un video queda congelado) y deja arrastrar un rectángulo sobre el texto.
+// Al soltar, el recorte se lee, el texto se copia solo y aparece un aviso "Texto copiado".
 // Todo vive dentro de un Shadow DOM para que los estilos de la página no lo afecten.
 (() => {
   if (window.__textoPlusListo) return;
@@ -14,7 +15,7 @@
     canvas.foto { position: absolute; inset: 0; width: 100%; height: 100%; }
     .velo { position: absolute; inset: 0; background: rgba(8, 10, 20, .55); transition: opacity .15s; }
     .sel { position: absolute; display: none; border-radius: 6px;
-      box-shadow: 0 0 0 2px #22d3ee, 0 0 0 9999px rgba(8, 10, 20, .55); }
+      box-shadow: 0 0 0 2px #3b82f6, 0 0 0 9999px rgba(8, 10, 20, .55); }
     .sel::after { content: attr(data-medida); position: absolute; right: 0; bottom: -26px;
       background: #0f1220; color: #cbd5e1; font-size: 11px; padding: 3px 7px; border-radius: 6px; white-space: nowrap; }
     .barra { position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
@@ -28,13 +29,32 @@
     button { all: unset; cursor: pointer; padding: 8px 12px; border-radius: 999px; font-weight: 600;
       white-space: nowrap; color: #e2e8f0; background: rgba(148, 163, 184, .14); }
     button:hover { background: rgba(148, 163, 184, .24); }
-    button:focus-visible { outline: 2px solid #22d3ee; outline-offset: 1px; }
+    button:focus-visible { outline: 2px solid #3b82f6; outline-offset: 1px; }
     button.cerrar { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; }
-    .ocupado .barra .texto::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px;
-      border: 2px solid #22d3ee; border-right-color: transparent; border-radius: 50%; animation: gira .7s linear infinite; }
-    @keyframes gira { to { transform: rotate(360deg); } }
     @media (max-width: 520px) { .texto { display: none; } button { padding: 10px 14px; } }
     @media (prefers-reduced-motion: reduce) { .barra { animation: none; } }
+  `;
+
+  const CSS_AVISO = `
+    :host { all: initial; }
+    .aviso { position: fixed; left: 50%; bottom: 24px; z-index: 2147483647; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 10px; max-width: min(420px, calc(100vw - 32px));
+      padding: 10px 16px; border-radius: 12px; background: #111827; color: #f9fafb;
+      font: 500 14px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, .3); animation: sube .18s ease-out; }
+    @keyframes sube { from { opacity: 0; transform: translate(-50%, 8px); } }
+    .aviso.sale { opacity: 0; transform: translate(-50%, 8px); transition: opacity .2s, transform .2s; }
+    .icono { width: 18px; height: 18px; flex: none; display: grid; place-items: center; }
+    .gira { width: 14px; height: 14px; border: 2px solid #60a5fa; border-right-color: transparent;
+      border-radius: 50%; animation: gira .7s linear infinite; }
+    @keyframes gira { to { transform: rotate(360deg); } }
+    .linea { display: flex; flex-direction: column; min-width: 0; }
+    .muestra { color: #9ca3af; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    button { all: unset; cursor: pointer; padding: 6px 10px; margin-left: 4px; border-radius: 8px;
+      background: #3b82f6; color: #fff; font-weight: 600; white-space: nowrap; }
+    button:focus-visible { outline: 2px solid #93c5fd; outline-offset: 1px; }
+    textarea { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+    @media (prefers-reduced-motion: reduce) { .aviso, .gira { animation: none; } }
   `;
 
   let host = null;
@@ -92,30 +112,117 @@
     }
   }
 
+  // Aviso chiquito abajo al centro: "Leyendo texto…" y luego "Texto copiado".
+  let aviso = null;
+  function mostrarAviso({ titulo, muestra = '', cargando = false, boton = null, segundos = 0 }) {
+    if (!aviso) {
+      const h = document.createElement('texto-plus-aviso');
+      const raiz = h.attachShadow({ mode: 'closed' });
+      const estilo = document.createElement('style');
+      estilo.textContent = CSS_AVISO;
+      const caja = document.createElement('div');
+      caja.className = 'aviso';
+      caja.setAttribute('role', 'status');
+      raiz.append(estilo, caja);
+      document.documentElement.append(h);
+      aviso = { h, raiz, caja, reloj: 0 };
+    }
+    clearTimeout(aviso.reloj);
+    const { caja } = aviso;
+    caja.classList.remove('sale');
+    caja.replaceChildren();
+    const icono = document.createElement('span');
+    icono.className = 'icono';
+    if (cargando) icono.append(Object.assign(document.createElement('span'), { className: 'gira' }));
+    else icono.textContent = boton ? '' : '✓';
+    if (!cargando && !boton) icono.style.color = '#4ade80';
+    const linea = document.createElement('span');
+    linea.className = 'linea';
+    linea.append(Object.assign(document.createElement('span'), { textContent: titulo }));
+    if (muestra) linea.append(Object.assign(document.createElement('span'), { className: 'muestra', textContent: muestra }));
+    caja.append(icono, linea);
+    if (boton) {
+      const b = document.createElement('button');
+      b.textContent = boton.texto;
+      b.addEventListener('click', boton.accion);
+      caja.append(b);
+    }
+    if (segundos) aviso.reloj = setTimeout(quitarAviso, segundos * 1000);
+  }
+  function quitarAviso() {
+    if (!aviso) return;
+    const a = aviso;
+    aviso = null;
+    a.caja.classList.add('sale');
+    setTimeout(() => a.h.remove(), 220);
+  }
+
+  async function copiar(texto) {
+    try {
+      await navigator.clipboard.writeText(texto);
+      return true;
+    } catch (e) { /* sin permiso o sin foco: se intenta a la antigua */ }
+    const raiz = aviso ? aviso.raiz : document.body;
+    const t = document.createElement('textarea');
+    t.value = texto;
+    raiz.append(t);
+    t.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    t.remove();
+    return ok;
+  }
+
+  async function leer(img) {
+    mostrarAviso({ titulo: 'Leyendo texto…', cargando: true });
+    let r;
+    try {
+      r = await api.runtime.sendMessage({ tipo: 'leer', img });
+    } catch (e) {
+      r = { ok: false, error: String(e && e.message || e) };
+    }
+    if (!r || !r.ok) {
+      mostrarAviso({ titulo: 'No se pudo leer el texto', muestra: r && r.error || '', boton: null, segundos: 4 });
+      aviso.caja.querySelector('.icono').textContent = '✕';
+      aviso.caja.querySelector('.icono').style.color = '#f87171';
+      return;
+    }
+    const texto = r.texto || '';
+    if (!texto) {
+      mostrarAviso({ titulo: 'No encontré texto en el recorte', segundos: 3 });
+      aviso.caja.querySelector('.icono').textContent = '–';
+      aviso.caja.querySelector('.icono').style.color = '#fbbf24';
+      return;
+    }
+    const muestra = texto.replace(/\s+/g, ' ').slice(0, 80);
+    if (await copiar(texto)) {
+      mostrarAviso({ titulo: 'Texto copiado', muestra, segundos: 2.5 });
+    } else {
+      // El navegador no dejó copiar sin un toque: se pide uno.
+      mostrarAviso({ titulo: 'Texto listo', muestra, boton: { texto: 'Copiar', accion: async (e) => {
+        e.stopPropagation();
+        if (await copiar(texto)) mostrarAviso({ titulo: 'Texto copiado', muestra, segundos: 2 });
+      } } });
+    }
+  }
+
+  // Mismo dibujo que icons/logo.svg: esquinas de recorte y una T.
+  const MARCA = 'M10 22V12a2 2 0 0 1 2-2h10M42 10h10a2 2 0 0 1 2 2v10M54 42v10a2 2 0 0 1-2 2H42M22 54H12a2 2 0 0 1-2-2V42M23 24h18M32 24v18';
   function svgMarca() {
     const ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('viewBox', '0 0 64 64');
+    svg.setAttribute('viewBox', '5 5 54 54');
     svg.classList.add('marca');
-    const defs = document.createElementNS(ns, 'defs');
-    const g = document.createElementNS(ns, 'linearGradient');
-    g.id = 'tp-g'; g.setAttribute('x1', '0'); g.setAttribute('y1', '0'); g.setAttribute('x2', '1'); g.setAttribute('y2', '1');
-    for (const [o, c] of [['0', '#22d3ee'], ['1', '#8b5cf6']]) {
-      const s = document.createElementNS(ns, 'stop'); s.setAttribute('offset', o); s.setAttribute('stop-color', c); g.append(s);
-    }
-    defs.append(g); svg.append(defs);
-    const r = document.createElementNS(ns, 'rect');
-    Object.entries({ width: 64, height: 64, rx: 16, fill: 'url(#tp-g)' }).forEach(([k, v]) => r.setAttribute(k, v));
     const p = document.createElementNS(ns, 'path');
-    Object.entries({ d: 'M14 24v-8a2 2 0 0 1 2-2h8M40 14h8a2 2 0 0 1 2 2v8M50 40v8a2 2 0 0 1-2 2h-8M24 50h-8a2 2 0 0 1-2-2v-8M24 25h16M32 25v16',
-      fill: 'none', stroke: '#fff', 'stroke-width': 5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })
+    Object.entries({ d: MARCA, fill: 'none', stroke: '#60a5fa', 'stroke-width': 6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })
       .forEach(([k, v]) => p.setAttribute(k, v));
-    svg.append(r, p);
+    svg.append(p);
     return svg;
   }
 
   async function seleccionar(dataUrl) {
     cerrar();
+    if (aviso) { clearTimeout(aviso.reloj); aviso.h.remove(); aviso = null; }
     const foto = await decodificar(dataUrl);
     host = document.createElement('texto-plus-selector');
     const raiz = host.attachShadow({ mode: 'closed' });
@@ -157,8 +264,6 @@
     const escalaY = () => foto.height / capa.clientHeight;
 
     async function terminar(r) {
-      capa.classList.add('ocupado');
-      texto.textContent = 'Preparando…';
       const sx = Math.max(0, Math.round(r.x * escalaX()));
       const sy = Math.max(0, Math.round(r.y * escalaY()));
       const sw = Math.min(foto.width - sx, Math.round(r.w * escalaX()));
@@ -167,12 +272,8 @@
       c.width = sw; c.height = sh;
       c.getContext('2d').drawImage(lienzo, sx, sy, sw, sh, 0, 0, sw, sh);
       const img = c.toDataURL('image/png');
-      try {
-        await api.storage.local.set({ pendiente: { img, titulo: document.title, url: location.href } });
-        await api.runtime.sendMessage({ tipo: 'abrir-resultado' });
-      } finally {
-        cerrar();
-      }
+      cerrar();
+      await leer(img);
     }
 
     x.addEventListener('click', (e) => { e.stopPropagation(); cerrar(); });
@@ -217,6 +318,9 @@
     if (msg && msg.tipo === 'seleccionar') {
       seleccionar(msg.img);
       responder(true); // confirma al fondo que el selector se abrió
+    }
+    if (msg && msg.tipo === 'progreso' && aviso && msg.texto) {
+      mostrarAviso({ titulo: msg.texto + '…', cargando: true });
     }
   });
 })();

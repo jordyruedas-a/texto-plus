@@ -1,10 +1,10 @@
 // Prueba de punta a punta en Firefox real (Selenium + geckodriver).
 // Instala una copia de la extensión como complemento temporal, abre pruebas/demo, dispara Texto+,
-// arrastra sobre cada zona y compara el texto leído.
+// arrastra sobre cada zona, compara el texto leído y lo pega para comprobar el portapapeles.
 // Uso: node pruebas/firefox.js [carpeta para fotos]   Variable FIREFOX=<ruta a firefox.exe> opcional.
 const path = require('path');
 const fs = require('fs');
-const { Builder, Origin } = require('selenium-webdriver');
+const { Builder, Origin, Key } = require('selenium-webdriver');
 const firefox = require('selenium-webdriver/firefox');
 const { CASOS, parecido, servidor, copiaDePrueba } = require('./comun');
 
@@ -34,7 +34,6 @@ async function esperar(d, fn, ms = 180000) {
     await d.installAddon(ext, true);
     await d.get(base);
     await esperar(d, 'return document.getElementById("video").currentTime > 0.5');
-    const principal = await d.getWindowHandle();
 
     for (const caso of CASOS) {
       const c = await d.executeScript(`const r = document.getElementById(arguments[0]).getBoundingClientRect();
@@ -42,7 +41,6 @@ async function esperar(d, fn, ms = 180000) {
       const r = caso.recorte
         ? { x: c.x + 4, y: c.y + c.h * caso.recorte.y, w: c.w - 8, h: c.h * caso.recorte.h }
         : { x: c.x - 6, y: c.y - 6, w: c.w + 12, h: c.h + 12 };
-      const antes = await d.getAllWindowHandles();
       const t0 = Date.now();
       await d.executeScript('window.postMessage("texto-plus-prueba", "*")');
       await sleep(1200);
@@ -52,20 +50,22 @@ async function esperar(d, fn, ms = 180000) {
         .move({ ...P(r.x + r.w * 0.6, r.y + r.h * 0.7), duration: 150 })
         .move({ ...P(r.x + r.w, r.y + r.h), duration: 150 })
         .release().perform();
-      let nueva;
-      for (let i = 0; i < 50 && !nueva; i++) {
-        await sleep(200);
-        nueva = (await d.getAllWindowHandles()).find((h) => !antes.includes(h));
-      }
-      if (!nueva) { fallas++; console.log('MAL', caso.id, 'no se abrió el resultado'); continue; }
       const datos = await srv.informe();
+      await sleep(400);
+      // Pegar en un cuadro de texto de la página para ver qué quedó en el portapapeles.
+      await d.executeScript(`let t = document.getElementById('pegar'); if (!t) { t = document.createElement('textarea');
+        t.id = 'pegar'; t.style.cssText = 'position:fixed;left:0;bottom:0;width:200px;height:40px'; document.body.append(t); }
+        t.value = ''; t.focus();`);
+      await d.actions().keyDown(Key.CONTROL).sendKeys('v').keyUp(Key.CONTROL).perform();
+      const copiado = (await d.executeScript('return document.getElementById("pegar").value')).replace(/\r\n/g, '\n');
       const p = Math.max(...caso.esperado.map((e) => parecido(datos.t, e)));
-      if (p < 0.85) fallas++;
-      console.log(`${p >= 0.85 ? 'OK ' : 'MAL'} ${caso.id.padEnd(6)} ${(p * 100).toFixed(0).padStart(3)}%  ${((Date.now() - t0) / 1000).toFixed(1)}s  ${datos.chip} · ${datos.conf}\n      ${datos.t.replace(/\n/g, ' ⏎ ')}`);
-      await d.switchTo().window(nueva);
-      await d.close();
-      await d.switchTo().window(principal);
+      const ok = p >= 0.85 && copiado === datos.t;
+      if (!ok) fallas++;
+      console.log(`${ok ? 'OK ' : 'MAL'} ${caso.id.padEnd(6)} ${(p * 100).toFixed(0).padStart(3)}%  ${((Date.now() - t0) / 1000).toFixed(1)}s  ${datos.idioma} · ${datos.conf}%  portapapeles: ${copiado === datos.t ? 'sí' : 'NO'}\n      ${datos.t.replace(/\n/g, ' ⏎ ')}`);
     }
+    const ventanas = (await d.getAllWindowHandles()).length;
+    if (ventanas !== 1) fallas++;
+    console.log(`${ventanas === 1 ? 'OK ' : 'MAL'} pestañas abiertas: ${ventanas}`);
   } finally {
     await d.quit();
     srv.close();

@@ -36,7 +36,7 @@ function parecido(a, b) {
   return 1 - d[a.length][b.length] / Math.max(a.length, b.length, 1);
 }
 
-// Sirve pruebas/demo y recibe en POST /informe lo que leyó la página de resultado (copia de prueba).
+// Sirve pruebas/demo y recibe en POST /informe lo que leyó la extensión (copia de prueba).
 // host: '127.0.0.1' o '0.0.0.0' (Android). puerto: 0 = cualquiera libre.
 function servidor(dir, host = '127.0.0.1', puerto = 0) {
   dir = path.resolve(dir);
@@ -82,14 +82,14 @@ function copiaDePrueba(informe) {
   fs.appendFileSync(path.join(dest, 'background.js'),
     "\napi.runtime.onMessage.addListener((m, s) => { if (m && m.tipo === 'prueba-iniciar') iniciar(s.tab); });\n");
   if (informe) {
-    // La página de resultado avisa al servidor de prueba qué leyó.
-    fs.appendFileSync(path.join(dest, 'resultado.js'), `
-new MutationObserver(() => {
-  const l = document.body.dataset.listo;
-  if (l !== '1' && l !== 'error') return;
-  fetch(${JSON.stringify(informe)}, { method: 'POST', body: JSON.stringify({ listo: l, t: ui.salida.value,
-    chip: ui.chipIdioma.textContent, conf: ui.chipConf.textContent }) });
-}).observe(document.body, { attributes: true, attributeFilter: ['data-listo'] });
+    // El fondo avisa al servidor de prueba qué leyó.
+    fs.appendFileSync(path.join(dest, 'background.js'), `
+const leerOriginal = leerTexto;
+leerTexto = async (...args) => {
+  const r = await leerOriginal(...args);
+  fetch(${JSON.stringify(informe)}, { method: 'POST', body: JSON.stringify({ t: r.texto, idioma: r.idioma, conf: r.confianza }) });
+  return r;
+};
 `);
   }
   return dest;
