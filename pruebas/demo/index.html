@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Página de prueba de Texto+</title>
+  <style>
+    body { margin: 0; font: 17px/1.55 Georgia, "Times New Roman", serif; background: #faf7f2; color: #1f2937; }
+    main { max-width: 1180px; margin: 0 auto; padding: 24px; display: grid; grid-template-columns: 1.25fr 1fr; gap: 24px; }
+    h1 { font: 700 28px/1.2 system-ui, sans-serif; margin: 0 0 12px; grid-column: 1 / -1; }
+    video, img { width: 100%; border-radius: 10px; display: block; }
+    .bloque { background: #fff; border: 1px solid #e5e0d6; border-radius: 12px; padding: 14px 18px; margin-bottom: 14px; }
+    .bloque p { margin: 0; }
+    .ja { font-family: "Yu Gothic", "Meiryo", sans-serif; }
+    .ar { font-family: "Segoe UI", Tahoma, sans-serif; direction: rtl; text-align: right; }
+    .ru { font-family: "Segoe UI", sans-serif; }
+    @media (max-width: 760px) { main { grid-template-columns: 1fr; padding: 14px; } h1 { font-size: 22px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Página de prueba de Texto+</h1>
+    <div>
+      <video id="video" src="clase.webm" muted loop autoplay playsinline></video>
+      <div class="bloque" style="margin-top:14px"><p id="es">El aprendizaje es un tesoro que acompañará a su dueño a todas partes. La educación no cambia el mundo: cambia a las personas que van a cambiar el mundo.</p></div>
+    </div>
+    <div>
+      <img id="cartel" src="cartel.jpg" alt="Cartel de un café">
+      <div class="bloque" style="margin-top:14px"><p class="ja" id="ja">知識は力なり。毎日少しずつ学ぶことが大切です。</p></div>
+      <div class="bloque"><p class="ru" id="ru">Ученье — свет, а неученье — тьма.</p></div>
+      <div class="bloque"><p class="ar" id="ar">اطلبوا العلم من المهد إلى اللحد</p></div>
+    </div>
+  </main>
+</body>
+</html>

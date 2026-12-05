@@ -1,0 +1,24 @@
+{
+  "name": "texto-plus",
+  "version": "1.0.0",
+  "description": "Extensión para extraer texto de videos, imágenes y páginas en cualquier idioma (OCR local con Tesseract.js). Chrome, Firefox y Firefox Android.",
+  "scripts": {
+    "prueba:chrome": "node pruebas/chrome.js",
+    "prueba:firefox": "node pruebas/firefox.js",
+    "iconos": "node pruebas/iconos.js",
+    "portada": "node pruebas/portada.js",
+    "lint": "web-ext lint --source-dir extension",
+    "build": "web-ext build --source-dir extension --artifacts-dir dist --filename texto-plus-{version}.zip --overwrite-dest"
+  },
+  "license": "MIT",
+  "type": "commonjs",
+  "dependencies": {
+    "tesseract.js": "^7.0.0",
+    "tesseract.js-core": "^7.0.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.62.1",
+    "selenium-webdriver": "^4.54.0"
+  },
+  "private": true
+}
