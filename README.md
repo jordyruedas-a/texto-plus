@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versión" src="https://img.shields.io/badge/versión-1.1.0-3b82f6">
+  <img alt="Versión" src="https://img.shields.io/badge/versión-1.1.1-3b82f6">
   <img alt="Manifest V3" src="https://img.shields.io/badge/Manifest-V3-1c1c1f">
   <img alt="Navegadores" src="https://img.shields.io/badge/Chrome%20·%20Edge%20·%20Firefox%20·%20Firefox%20Android-compatible-3b82f6">
   <img alt="OCR local" src="https://img.shields.io/badge/OCR-Tesseract.js%20(local)-0ea5e9">
@@ -60,12 +60,16 @@ También está en el clic derecho (en PC): **Extraer texto de la pantalla**. Par
 
 ## Cómo detecta el idioma
 
-1. **Alfabeto.** Tesseract revisa qué tipo de letras hay: latinas, cirílicas, árabes, japonesas, chinas, coreanas, etc.
-   Si el área es un solo renglón (un subtítulo), la imagen se repite y se amplía para que la detección tenga suficientes letras.
-2. **Idioma.** Si las letras son latinas, lee primero con español e inglés. Después busca palabras frecuentes y letras típicas
-   (ñ, ç, ß, ã…) para decidir si es francés, alemán, portugués, italiano, neerlandés o catalán, y lo vuelve a leer con ese idioma.
-3. **Tamaño.** Si las letras salen chicas, como el texto normal de una pantalla, vuelve a leer con la imagen ampliada
-   y se queda con la lectura más confiable.
+1. **Primero español e inglés.** Lee el recorte una sola vez con español e inglés, que es lo más común.
+   Si la lectura sale clara, termina ahí: tarda unos 2 segundos.
+2. **Otro idioma latino.** Busca palabras frecuentes y letras típicas (ñ, ç, ß, ã…). Si el texto es francés, alemán,
+   portugués, italiano, neerlandés o catalán, lo vuelve a leer con ese idioma para acertar los acentos.
+3. **Otro alfabeto.** Solo si la lectura salió dudosa revisa qué letras hay (cirílicas, árabes, japonesas, chinas, coreanas…)
+   y lo lee con ese idioma. El otro alfabeto gana solo si su lectura es claramente mejor, así un texto en español
+   no termina con letras rusas.
+4. **Tamaño.** Si la lectura salió dudosa y las letras son chicas, relee con la imagen ampliada.
+
+El lector de español e inglés se prepara mientras recortas, así que al soltar ya está listo.
 
 La primera vez que se usa un idioma, el navegador baja su diccionario (1 a 4 MB) desde cdn.jsdelivr.net y lo guarda.
 Mientras tanto el aviso dice qué está haciendo (*Descargando idioma…*). Después funciona sin internet.
@@ -74,18 +78,18 @@ Mientras tanto el aviso dice qué está haciendo (*Descargando idioma…*). Desp
 
 ### Chrome, Edge, Opera, Brave
 
-1. Descarga `texto-plus-1.1.0.zip` de [Releases](../../releases) y descomprímelo.
+1. Descarga `texto-plus-1.1.1.zip` de [Releases](../../releases) y descomprímelo.
 2. Abre `chrome://extensions` y activa el **Modo de desarrollador**.
 3. Pulsa **Cargar descomprimida** y elige la carpeta descomprimida, la que contiene `manifest.json`.
 4. Opcional: fija el botón con el ícono de rompecabezas 🧩.
 
 ### Firefox (PC)
 
-- **Para probar:** `about:debugging` → **Este Firefox** → **Cargar complemento temporal** → elige `texto-plus-1.1.0.xpi`.
+- **Para probar:** `about:debugging` → **Este Firefox** → **Cargar complemento temporal** → elige `texto-plus-1.1.1.xpi`.
   Se quita al cerrar Firefox.
 - **Permanente:** Firefox solo instala para siempre complementos firmados por Mozilla. Firmarlo es gratis:
   1. Entra a <https://addons.mozilla.org/developers/> → **Enviar un nuevo complemento** → **En tu propio sitio**.
-  2. Sube `texto-plus-1.1.0.xpi`. Si te pide el código fuente, sube el zip de este repositorio:
+  2. Sube `texto-plus-1.1.1.xpi`. Si te pide el código fuente, sube el zip de este repositorio:
      `lib/` contiene Tesseract.js 7.0.0 sin modificar, tal como viene en npm.
   3. Descarga el `.xpi` firmado y arrástralo a Firefox.
 
@@ -142,17 +146,19 @@ npm run prueba:chrome      # Chromium con la extensión cargada
 npm run prueba:firefox     # Firefox real como complemento temporal
 ```
 
-Cada prueba abre `pruebas/demo`, activa Texto+, recorta seis zonas y compara el texto leído con el esperado.
+Cada prueba abre `pruebas/demo`, activa Texto+, recorta ocho zonas y compara el texto leído con el esperado.
 Después pega el portapapeles para comprobar que el texto quedó copiado, y revisa que no se abrió ninguna pestaña.
 Una zona pasa si coincide en 85 % o más.
 
 | Zona | Chrome | Firefox |
 |---|---|---|
-| Subtítulo de video (francés) | 100 % | 97 % |
+| Subtítulo de video (francés) | 94 % | 100 % |
 | Párrafo (español) | 100 % | 100 % |
 | Cartel en una foto (alemán) | 99 % | 99 % |
 | Japonés | 91 % | 95 % |
 | Ruso | 100 % | 100 % |
+| Verso de canción (español) | 100 % | 100 % |
+| Estrofa de canción (español) | 100 % | 93 % |
 | Árabe | 100 % | 100 % |
 | Texto en el portapapeles | ✓ | ✓ |
 | Sin pestañas nuevas | ✓ | ✓ |
@@ -165,7 +171,7 @@ el selector funciona con el dedo, el aviso pasó por *Preparando idioma…* a **
 ```
 npx web-ext lint  --source-dir extension
 npx web-ext build --source-dir extension --artifacts-dir dist --filename "texto-plus-{version}.zip" --overwrite-dest
-copy dist\texto-plus-1.1.0.zip dist\texto-plus-1.1.0.xpi
+copy dist\texto-plus-1.1.1.zip dist\texto-plus-1.1.1.xpi
 ```
 
 ## Créditos

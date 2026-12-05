@@ -2,6 +2,7 @@
 const api = globalThis.browser || globalThis.chrome;
 
 api.runtime.onMessage.addListener((msg, _remitente, responder) => {
+  if (msg && msg.tipo === 'preparar-oculto') { OCR.preparar(); return; }
   if (!msg || msg.tipo !== 'ocr-oculto') return;
   let ultimo = '';
   OCR.extraer(msg.img, 'auto', (m) => {

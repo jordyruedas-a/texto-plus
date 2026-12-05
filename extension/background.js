@@ -25,6 +25,7 @@ async function iniciar(tab) {
     img = await api.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
     await api.scripting.executeScript({ target: { tabId: tab.id }, files: ['seleccion.js'] });
     await api.tabs.sendMessage(tab.id, { tipo: 'seleccionar', img });
+    prepararLector();
   } catch (e) {
     // Páginas del navegador (ajustes, tienda, pestaña nueva): no dejan fotografiar ni dibujar encima.
     avisoBoton(tab.id, 'Texto+ no puede usarse en esta página del navegador');
@@ -41,6 +42,14 @@ function prepararDocumentoOculto() {
     if (!/single offscreen/i.test(String(e && e.message))) { documentoOculto = null; throw e; }
   });
   return documentoOculto;
+}
+
+// Carga el lector mientras la persona recorta, para que al soltar ya esté listo.
+function prepararLector() {
+  if (EN_FONDO) return OCR.preparar();
+  prepararDocumentoOculto()
+    .then(() => api.runtime.sendMessage({ tipo: 'preparar-oculto' }))
+    .catch(() => {});
 }
 
 // Lee la imagen y avisa del progreso a la pestaña. Devuelve { texto, confianza, idioma }.

@@ -21,6 +21,8 @@ const CASOS = [
   { id: 'cartel', esperado: ['Willkommen im Café Frühstück bis 11 Uhr · Größere Portionen Heute: Apfelstrudel mit Sahne für 4,50 €'] },
   { id: 'ja', esperado: ['知識は力なり。毎日少しずつ学ぶことが大切です。'] },
   { id: 'ru', esperado: ['Ученье — свет, а неученье — тьма.'] },
+  { id: 'verso', esperado: ['Y yo sigo aquí, esperándote'] },
+  { id: 'letra', esperado: ['Camino por la orilla del mar buscando la luz que dejaste al pasar y el viento me canta tu nombre otra vez'] },
   { id: 'ar', esperado: ['اطلبوا العلم من المهد إلى اللحد'] },
 ];
 

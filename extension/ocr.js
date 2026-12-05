@@ -105,11 +105,11 @@ const OCR = (() => {
     return { texto: limpiar(data.text || ''), confianza: Math.round(data.confidence || 0), alto: altoRenglon(data) };
   }
 
-  // Lee a tamaño original; si las letras salieron chicas (texto de pantalla), relee ampliado
-  // y se queda con la lectura más confiable.
+  // Lee a tamaño original; si la lectura salió dudosa y las letras son chicas (texto de pantalla),
+  // relee ampliado y se queda con la más confiable.
   async function leer(bmp, idioma) {
     let r = await reconocer(bmp, idioma);
-    if (r.alto && r.alto < 28) {
+    if (r.confianza < BUENA && r.alto && r.alto < 28) {
       const f = Math.min(4, Math.max(2, Math.ceil(40 / r.alto)));
       if (bmp.width * f * bmp.height * f < 40e6) {
         const r2 = await reconocer(escalar(bmp, f), idioma);
@@ -119,27 +119,50 @@ const OCR = (() => {
     return r;
   }
 
+  // "CBeT", "HeyueHbe": así sale el ruso leído con letras latinas.
+  function pareceConfundido(texto) {
+    const palabras = texto.match(/\p{L}{3,}/gu) || [];
+    if (!palabras.length) return false;
+    const raras = palabras.filter((p) => /\p{Ll}\p{Lu}/u.test(p)).length;
+    return raras / palabras.length >= 0.3;
+  }
+
+  // Confianza a partir de la cual una lectura se da por buena y no se prueba nada más.
+  const BUENA = 75;
+
   // idioma: código de Tesseract o 'auto'. Devuelve { texto, confianza, idioma, alfabeto }.
+  // En 'auto' lee primero con español e inglés, que es lo más común y lo más rápido: una sola pasada.
+  // Solo si esa lectura sale dudosa detecta el alfabeto, y otro alfabeto gana únicamente con
+  // una lectura claramente mejor (así un texto latino nunca termina con letras rusas o griegas).
   async function extraer(src, idioma, alProgresar) {
     avisar = alProgresar || (() => {});
     const bmp = await cargar(src);
     if (idioma !== 'auto') return { ...(await leer(bmp, idioma)), idioma };
 
-    avisar({ texto: 'Detectando idioma', progreso: 0 });
-    let alfabeto = null;
-    try { alfabeto = await detectarAlfabeto(bmp); } catch (e) { /* pocas letras: se asume latino */ }
-    let elegido = POR_ALFABETO[alfabeto] || 'spa+eng';
+    let elegido = 'spa+eng';
+    let alfabeto = 'Latin';
     let r = await leer(bmp, elegido);
-    if (elegido !== 'spa+eng' && r.confianza < 50) {
-      // Detección dudosa: comparar con una lectura latina.
-      const r2 = await leer(bmp, 'spa+eng');
-      if (r2.confianza > r.confianza + 10) { r = r2; elegido = 'spa+eng'; }
+    const latino = idiomaLatino(r.texto);
+    // Dudosa = poca confianza, o palabras que no parecen de ningún idioma latino
+    // (por ejemplo ruso leído como "CBeT", con letras latinas parecidas).
+    if (r.confianza < BUENA || !latino) {
+      avisar({ texto: 'Detectando idioma', progreso: 0 });
+      let otro = null;
+      try { otro = await detectarAlfabeto(bmp); } catch (e) { /* pocas letras */ }
+      const cod = POR_ALFABETO[otro];
+      if (cod && cod !== 'spa+eng') {
+        const r2 = await leer(bmp, cod);
+        // Otro alfabeto gana solo con una lectura claramente mejor, salvo que el texto latino
+        // tenga la pinta de letras confundidas (mayúsculas en medio de las palabras).
+        const margen = !latino && pareceConfundido(r.texto) ? -10 : 10;
+        if (r2.texto && r2.confianza > r.confianza + margen) { r = r2; elegido = cod; alfabeto = otro; }
+      }
     }
     if (elegido === 'spa+eng') {
-      const latino = idiomaLatino(r.texto);
       if (latino && latino !== 'spa' && latino !== 'eng') {
+        // El diccionario del idioma propio acierta los acentos (à, ê, ß…).
         const r2 = await leer(bmp, latino);
-        if (r2.confianza >= r.confianza - 5) { r = r2; elegido = latino; }
+        if (r2.confianza >= r.confianza - 10) { r = r2; elegido = latino; }
       } else if (latino) {
         elegido = latino;
       }
@@ -147,5 +170,10 @@ const OCR = (() => {
     return { ...r, idioma: elegido, alfabeto };
   }
 
-  return { extraer };
+  // Deja listo el lector de español e inglés mientras la persona recorta.
+  function preparar() {
+    trabajador('spa+eng').catch(() => {});
+  }
+
+  return { extraer, preparar };
 })();
