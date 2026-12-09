@@ -28,11 +28,16 @@ const OCR = (() => {
     };
   }
 
+  // 'codigo': inglés sin diccionarios de palabras. El diccionario "corrige" los símbolos del código
+  // hacia palabras (0 → ©, } → J); sin él cada carácter se lee tal cual. Solo inglés porque lee
+  // mejor los números y es más rápido (a cambio, no pone acentos en comentarios en español).
   function trabajador(idioma) {
     if (!trabajadores.has(idioma)) {
       const p = idioma === 'osd'
         ? Tesseract.createWorker('osd', 0, opciones(true))
-        : Tesseract.createWorker(idioma, 1, opciones(false));
+        : idioma === 'codigo'
+          ? Tesseract.createWorker('eng', 1, opciones(false), { load_system_dawg: '0', load_freq_dawg: '0' })
+          : Tesseract.createWorker(idioma, 1, opciones(false));
       p.catch(() => trabajadores.delete(idioma));
       trabajadores.set(idioma, p);
     }
@@ -53,9 +58,63 @@ const OCR = (() => {
     return [c, g];
   }
 
-  function escalar(bmp, f) {
-    const [c, g] = lienzo(Math.round(bmp.width * f), Math.round(bmp.height * f));
+  const mediana = (v) => {
+    if (!v.length) return 0;
+    const s = [...v].sort((a, b) => a - b);
+    return s[Math.floor(s.length / 2)];
+  };
+
+  // Mide la imagen antes de leerla: color del fondo y alto típico de las letras
+  // (renglones de píxeles con tinta). Así se elige el tamaño de lectura en una sola pasada.
+  function medir(bmp) {
+    const k = Math.min(1, 1600 / bmp.width); // basta una muestra de 1600 px de ancho
+    const w = Math.max(1, Math.round(bmp.width * k)), h = Math.max(1, Math.round(bmp.height * k));
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(bmp, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data;
+    const lum = new Uint8Array(w * h);
+    const hist = new Uint32Array(64);
+    for (let i = 0, j = 0; j < lum.length; i += 4, j++) {
+      const l = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+      lum[j] = l;
+      hist[l >> 2]++;
+    }
+    let fondo = 0;
+    for (let b = 1; b < 64; b++) if (hist[b] > hist[fondo]) fondo = b;
+    fondo = fondo * 4 + 2;
+    const tinta = new Uint16Array(h);
+    for (let y = 0; y < h; y++) {
+      let n = 0;
+      for (let x = y * w, f = x + w; x < f; x++) if (Math.abs(lum[x] - fondo) > 70) n++;
+      tinta[y] = n;
+    }
+    const minimo = Math.max(1, Math.round(w * 0.002));
+    const altos = [];
+    let inicio = -1;
+    for (let y = 0; y <= h; y++) {
+      const hay = y < h && tinta[y] >= minimo;
+      if (hay && inicio < 0) inicio = y;
+      if (!hay && inicio >= 0) { if (y - inicio >= 3) altos.push((y - inicio) / k); inicio = -1; }
+    }
+    return { oscuro: fondo < 110, alto: mediana(altos) };
+  }
+
+  // Prepara la imagen para el lector: tamaño ideal (letras de ~40 px de alto), gris y,
+  // si el fondo es oscuro (temas oscuros, subtítulos), colores invertidos: texto oscuro sobre claro.
+  function preparar(bmp, m, codigo) {
+    let f = 1;
+    if (m.alto) {
+      // El código tiene símbolos finos (0 con barra, comas, puntos): se lee más grande.
+      f = Math.min(5, Math.max(0.5, (codigo ? 56 : 40) / m.alto));
+      // Texto normal: solo se cambia el tamaño si las letras son muy chicas o muy grandes.
+      if ((f > 0.75 && f < 1.3) || (!codigo && m.alto >= 22 && m.alto <= 90)) f = 1;
+    }
+    f = Math.min(f, Math.sqrt(30e6 / (bmp.width * bmp.height)));
+    const [c, g] = lienzo(Math.max(1, Math.round(bmp.width * f)), Math.max(1, Math.round(bmp.height * f)));
     g.imageSmoothingQuality = 'high';
+    g.filter = m.oscuro ? 'grayscale(1) invert(1)' : 'grayscale(1)';
     g.drawImage(bmp, 0, 0, c.width, c.height);
     return c;
   }
@@ -87,36 +146,85 @@ const OCR = (() => {
     return texto.replace(ESPACIOS_CJK, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   }
 
-  function altoRenglon(data) {
-    const altos = [];
+  // ---- Código: reconstruye la sangría y los espacios a partir de la posición de cada palabra ----
+
+  // Comillas y guiones tipográficos que el lector confunde con los del teclado.
+  function teclado(t) {
+    return t.replace(/[‘’‚′`]/g, "'").replace(/[“”„″]/g, '"').replace(/[–—−]/g, '-').replace(/…/g, '...').replace(/[«»]/g, (x) => (x === '«' ? '<<' : '>>'));
+  }
+
+  // Confusiones típicas de las fuentes de código: el cero con barra o punto sale como ©, Ø o θ,
+  // y una llave de cierre sola en su renglón sale como J.
+  // Una O suelta donde va un número (después de =, return, operadores o junto a dígitos) es un cero.
+  function simbolos(t) {
+    return t
+      .replace(/[©®ØøθΘ⊘∅]/g, '0')
+      .replace(/^(\s*)[J]\s*$/, '$1}')
+      .replace(/(?<=[=<>+\-*/%(,[:]\s*|\breturn\s+|\d)O(?=[\s;,)\]:.]|\d|$)/g, '0')
+      .replace(/(?<=\d)O|O(?=\d)/g, '0');
+  }
+
+  function armarCodigo(data) {
+    const lineas = [];
     for (const b of data.blocks || []) for (const p of b.paragraphs) for (const l of p.lines) {
-      if (l.words.length) altos.push(l.bbox.y1 - l.bbox.y0);
+      const ws = l.words.filter((w) => w.text.trim());
+      if (ws.length) lineas.push({ y0: l.bbox.y0, y1: l.bbox.y1, ws });
     }
-    if (!altos.length) return 0;
-    altos.sort((a, b) => a - b);
-    return altos[Math.floor(altos.length / 2)];
-  }
+    if (!lineas.length) return '';
+    lineas.sort((a, b) => a.y0 - b.y0);
 
-  async function reconocer(imagen, idioma) {
-    const w = await trabajador(idioma);
-    // Tesseract no acepta ImageBitmap: se pasa como lienzo.
-    if (imagen instanceof ImageBitmap) imagen = escalar(imagen, 1);
-    const { data } = await w.recognize(imagen, {}, { text: true, blocks: true });
-    return { texto: limpiar(data.text || ''), confianza: Math.round(data.confidence || 0), alto: altoRenglon(data) };
-  }
+    // Paso entre letras (el código casi siempre usa fuente de ancho fijo). La tinta de una palabra de
+    // n letras mide (n - 1) pasos más el ancho de una letra (~0.6 paso).
+    const anchos = [];
+    for (const l of lineas) for (const w of l.ws) {
+      const n = [...w.text].length;
+      if (n >= 3) anchos.push((w.bbox.x1 - w.bbox.x0) / (n - 0.4));
+    }
+    const ca = mediana(anchos) || mediana(lineas.map((l) => l.y1 - l.y0)) * 0.55 || 8;
 
-  // Lee a tamaño original; si la lectura salió dudosa y las letras son chicas (texto de pantalla),
-  // relee ampliado y se queda con la más confiable.
-  async function leer(bmp, idioma) {
-    let r = await reconocer(bmp, idioma);
-    if (r.confianza < BUENA && r.alto && r.alto < 28) {
-      const f = Math.min(4, Math.max(2, Math.ceil(40 / r.alto)));
-      if (bmp.width * f * bmp.height * f < 40e6) {
-        const r2 = await reconocer(escalar(bmp, f), idioma);
-        if (r2.confianza >= r.confianza) r = r2;
+    // Sangría de cada renglón en columnas, ajustada a la unidad del archivo (2 o 4 espacios).
+    const margen = Math.min(...lineas.map((l) => l.ws[0].bbox.x0));
+    const cols = lineas.map((l) => Math.max(0, Math.round((l.ws[0].bbox.x0 - margen) / ca)));
+    const error = (u) => cols.reduce((s, c) => s + Math.abs(c - Math.round(c / u) * u), 0);
+    const positivas = cols.filter((c) => c > 0);
+    let unidad = 1;
+    if (positivas.length) unidad = error(2) < error(4) - 0.5 || Math.min(...positivas) <= 2 ? 2 : 4;
+    const sangria = cols.map((c) => (c ? Math.max(unidad, Math.round(c / unidad) * unidad) : 0));
+
+    // Paso entre renglones para detectar renglones vacíos.
+    const pasos = [];
+    for (let i = 1; i < lineas.length; i++) pasos.push(lineas[i].y0 - lineas[i - 1].y0);
+    const paso = mediana(pasos.filter((p) => p > 0)) || (lineas[0].y1 - lineas[0].y0) * 1.4;
+
+    const salida = [];
+    lineas.forEach((l, i) => {
+      if (i) {
+        const vacios = Math.min(2, Math.round((l.y0 - lineas[i - 1].y0) / paso) - 1);
+        for (let k = 0; k < vacios; k++) salida.push('');
       }
+      // Entre la tinta de dos palabras hay los espacios reales más ~0.4 paso de márgenes de las letras.
+      // Si el lector partió algo sin espacio real ("promedio(" "numeros"), sale 0 y se vuelve a juntar.
+      let t = l.ws[0].text;
+      for (let j = 1; j < l.ws.length; j++) {
+        const hueco = (l.ws[j].bbox.x0 - l.ws[j - 1].bbox.x1) / ca;
+        t += ' '.repeat(Math.max(0, Math.round(hueco - 0.4))) + l.ws[j].text;
+      }
+      salida.push(simbolos(teclado(' '.repeat(sangria[i]) + t)).replace(/\s+$/, ''));
+    });
+    return salida.join('\n');
+  }
+
+  async function reconocer(imagen, idioma, codigo) {
+    const w = await trabajador(idioma);
+    // Código: un solo bloque de renglones (no columnas), sin juntar espacios.
+    if (codigo) {
+      await w.setParameters({ tessedit_pageseg_mode: '6', tessedit_char_blacklist: '©®™¢£¥§¶°±µ¬¦' });
+    } else {
+      await w.setParameters({ tessedit_pageseg_mode: '3' });
     }
-    return r;
+    const { data } = await w.recognize(imagen, {}, { text: true, blocks: !!codigo });
+    const texto = codigo ? armarCodigo(data) : limpiar(data.text || '');
+    return { texto, confianza: Math.round(data.confidence || 0) };
   }
 
   // "CBeT", "HeyueHbe": así sale el ruso leído con letras latinas.
@@ -130,18 +238,22 @@ const OCR = (() => {
   // Confianza a partir de la cual una lectura se da por buena y no se prueba nada más.
   const BUENA = 75;
 
-  // idioma: código de Tesseract o 'auto'. Devuelve { texto, confianza, idioma, alfabeto }.
+  // idioma: código de Tesseract o 'auto'. codigo: true para respetar sangría y espacios.
+  // Devuelve { texto, confianza, idioma, alfabeto }.
   // En 'auto' lee primero con español e inglés, que es lo más común y lo más rápido: una sola pasada.
   // Solo si esa lectura sale dudosa detecta el alfabeto, y otro alfabeto gana únicamente con
   // una lectura claramente mejor (así un texto latino nunca termina con letras rusas o griegas).
-  async function extraer(src, idioma, alProgresar) {
+  async function extraer(src, idioma, alProgresar, { codigo = false } = {}) {
     avisar = alProgresar || (() => {});
     const bmp = await cargar(src);
-    if (idioma !== 'auto') return { ...(await leer(bmp, idioma)), idioma };
+    const img = preparar(bmp, medir(bmp), codigo);
+    // El código se escribe con letras latinas: sin detectar idioma.
+    if (codigo) return { ...(await reconocer(img, 'codigo', true)), idioma: 'eng', alfabeto: 'Latin' };
+    if (idioma !== 'auto') return { ...(await reconocer(img, idioma)), idioma };
 
     let elegido = 'spa+eng';
     let alfabeto = 'Latin';
-    let r = await leer(bmp, elegido);
+    let r = await reconocer(img, elegido);
     const latino = idiomaLatino(r.texto);
     // Dudosa = poca confianza, o palabras que no parecen de ningún idioma latino
     // (por ejemplo ruso leído como "CBeT", con letras latinas parecidas).
@@ -151,7 +263,7 @@ const OCR = (() => {
       try { otro = await detectarAlfabeto(bmp); } catch (e) { /* pocas letras */ }
       const cod = POR_ALFABETO[otro];
       if (cod && cod !== 'spa+eng') {
-        const r2 = await leer(bmp, cod);
+        const r2 = await reconocer(img, cod);
         // Otro alfabeto gana solo con una lectura claramente mejor, salvo que el texto latino
         // tenga la pinta de letras confundidas (mayúsculas en medio de las palabras).
         const margen = !latino && pareceConfundido(r.texto) ? -10 : 10;
@@ -161,7 +273,7 @@ const OCR = (() => {
     if (elegido === 'spa+eng') {
       if (latino && latino !== 'spa' && latino !== 'eng') {
         // El diccionario del idioma propio acierta los acentos (à, ê, ß…).
-        const r2 = await leer(bmp, latino);
+        const r2 = await reconocer(img, latino);
         if (r2.confianza >= r.confianza - 10) { r = r2; elegido = latino; }
       } else if (latino) {
         elegido = latino;
@@ -170,10 +282,10 @@ const OCR = (() => {
     return { ...r, idioma: elegido, alfabeto };
   }
 
-  // Deja listo el lector de español e inglés mientras la persona recorta.
-  function preparar() {
-    trabajador('spa+eng').catch(() => {});
+  // Deja listo el lector (de texto o de código) mientras la persona recorta.
+  function prepararLector(codigo) {
+    trabajador(codigo ? 'codigo' : 'spa+eng').catch(() => {});
   }
 
-  return { extraer, preparar };
+  return { extraer, preparar: prepararLector };
 })();

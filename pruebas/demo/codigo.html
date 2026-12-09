@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Texto+ · código</title>
+  <style>
+    body { margin: 0; padding: 24px; background: #f1f5f9; font: 15px system-ui, sans-serif; }
+    pre { margin: 0 0 18px; padding: 16px 18px; border-radius: 10px; width: max-content;
+      font: 15px/1.5 Consolas, "Cascadia Mono", monospace; }
+    #py { background: #fff; color: #1e293b; border: 1px solid #cbd5e1; }
+    #js { background: #1e1e2e; color: #cdd6f4; }
+    .k { color: #c084fc; } .s { color: #a6e3a1; } .c { color: #7f849c; }
+  </style>
+</head>
+<body>
+<pre id="py">def promedio(numeros):
+    if not numeros:
+        return 0
+    total = 0
+    for n in numeros:
+        if n &gt; 0:
+            total += n
+    return total / len(numeros)</pre>
+<pre id="js"><span class="k">function</span> saludar(nombre) {
+  <span class="k">const</span> hora = <span class="k">new</span> Date().getHours();
+  <span class="k">if</span> (hora &lt; 12) {
+    <span class="k">return</span> <span class="s">"Buenos días, "</span> + nombre;
+  }
+
+  <span class="c">// por la tarde</span>
+  <span class="k">return</span> <span class="s">"Buenas tardes, "</span> + nombre;
+}</pre>
+</body>
+</html>

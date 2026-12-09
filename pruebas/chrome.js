@@ -8,7 +8,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { chromium } = require('playwright');
-const { CHROMIUM, CASOS, parecido, servidor, copiaDePrueba } = require('./comun');
+const { CHROMIUM, CASOS, CASOS_CODIGO, parecido, servidor, copiaDePrueba } = require('./comun');
 
 const FOTOS = process.argv[2];
 const ESCALA = Number(process.env.ESCALA || 1);
@@ -35,7 +35,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await pagina.goto(base);
     await pagina.waitForFunction(() => document.getElementById('video').currentTime > 0.5);
 
-    for (const caso of CASOS) {
+    for (const caso of process.env.SOLO === 'codigo' ? [] : CASOS) {
       const caja = await pagina.locator('#' + caso.id).boundingBox();
       const r = caso.recorte
         ? { x: caja.x + 4, y: caja.y + caja.height * caso.recorte.y, w: caja.width - 8, h: caja.height * caso.recorte.h }
@@ -60,6 +60,27 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const pestañas = ctx.pages().length;
     if (pestañas !== 1) fallas++;
     console.log(`${pestañas === 1 ? 'OK ' : 'MAL'} pestañas abiertas: ${pestañas}`);
+
+    // Modo Código: la sangría y los renglones vacíos tienen que salir idénticos.
+    await pagina.goto(base + 'codigo.html');
+    await sw.evaluate(() => chrome.storage.local.set({ codigo: true }));
+    for (const caso of CASOS_CODIGO) {
+      const caja = await pagina.locator('#' + caso.id).boundingBox();
+      const t0 = Date.now();
+      await activar(sw);
+      await sleep(400);
+      await pagina.mouse.move(caja.x + 2, caja.y + 2);
+      await pagina.mouse.down();
+      await pagina.mouse.move(caja.x + caja.width - 2, caja.y + caja.height - 2, { steps: 8 });
+      await pagina.mouse.up();
+      const datos = await srv.informe();
+      const sangrias = (t) => t.split('\n').map((l) => (l.trim() ? l.match(/^ */)[0].length : '·')).join(',');
+      const p = parecido(datos.t, caso.esperado);
+      const ok = p >= 0.9 && sangrias(datos.t) === sangrias(caso.esperado);
+      if (!ok) fallas++;
+      console.log(`${ok ? 'OK ' : 'MAL'} código ${caso.id.padEnd(3)} ${(p * 100).toFixed(0).padStart(3)}%  ${((Date.now() - t0) / 1000).toFixed(1)}s  sangrías ${sangrias(datos.t)}\n${datos.t}`);
+    }
+    await sw.evaluate(() => chrome.storage.local.set({ codigo: false }));
 
     // Fotos para la documentación (al final: la foto de Playwright altera las capturas siguientes).
     if (FOTOS) {

@@ -31,7 +31,14 @@
     button:hover { background: rgba(148, 163, 184, .24); }
     button:focus-visible { outline: 2px solid #3b82f6; outline-offset: 1px; }
     button.cerrar { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; }
-    @media (max-width: 520px) { .texto { display: none; } button { padding: 10px 14px; } }
+    .modo { display: flex; padding: 3px; gap: 2px; border-radius: 999px; background: rgba(148, 163, 184, .14); }
+    .modo button { padding: 5px 11px; background: transparent; color: #94a3b8; font-weight: 600;
+      transition: background .15s, color .15s; }
+    .modo button:hover { background: rgba(148, 163, 184, .16); color: #e2e8f0; }
+    .modo button[aria-pressed="true"] { background: #3b82f6; color: #fff; }
+    .modo button .ico { font: 600 12px ui-monospace, "Cascadia Code", Consolas, monospace; margin-right: 5px; opacity: .85; }
+    @media (max-width: 520px) { .texto { display: none; } button { padding: 10px 14px; } .modo button { padding: 7px 11px; } }
+    @media (prefers-reduced-motion: reduce) { .modo button { transition: none; } }
     @media (prefers-reduced-motion: reduce) { .barra { animation: none; } }
   `;
 
@@ -58,16 +65,22 @@
   `;
 
   let host = null;
+  let atajoModo = null;
 
   function cerrar() {
     if (host) host.remove();
     host = null;
+    atajoModo = null;
     window.removeEventListener('keydown', teclas, true);
   }
 
   function teclas(e) {
     if (!host) return;
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cerrar(); }
+    // C: cambia entre Texto y Código.
+    if ((e.key === 'c' || e.key === 'C') && !e.ctrlKey && !e.metaKey && !e.altKey && atajoModo) {
+      e.preventDefault(); e.stopPropagation(); atajoModo();
+    }
   }
 
   async function decodificar(dataUrl) {
@@ -173,11 +186,12 @@
     return ok;
   }
 
-  async function leer(img) {
-    mostrarAviso({ titulo: 'Leyendo texto…', cargando: true });
+  async function leer(img, codigo) {
+    const nombre = codigo ? 'Código' : 'Texto';
+    mostrarAviso({ titulo: codigo ? 'Leyendo código…' : 'Leyendo texto…', cargando: true });
     let r;
     try {
-      r = await api.runtime.sendMessage({ tipo: 'leer', img });
+      r = await api.runtime.sendMessage({ tipo: 'leer', img, codigo });
     } catch (e) {
       r = { ok: false, error: String(e && e.message || e) };
     }
@@ -196,12 +210,12 @@
     }
     const muestra = texto.replace(/\s+/g, ' ').slice(0, 80);
     if (await copiar(texto)) {
-      mostrarAviso({ titulo: 'Texto copiado', muestra, segundos: 2.5 });
+      mostrarAviso({ titulo: nombre + ' copiado', muestra, segundos: 2.5 });
     } else {
       // El navegador no dejó copiar sin un toque: se pide uno.
-      mostrarAviso({ titulo: 'Texto listo', muestra, boton: { texto: 'Copiar', accion: async (e) => {
+      mostrarAviso({ titulo: nombre + ' listo', muestra, boton: { texto: 'Copiar', accion: async (e) => {
         e.stopPropagation();
-        if (await copiar(texto)) mostrarAviso({ titulo: 'Texto copiado', muestra, segundos: 2 });
+        if (await copiar(texto)) mostrarAviso({ titulo: nombre + ' copiado', muestra, segundos: 2 });
       } } });
     }
   }
@@ -245,7 +259,41 @@
     barra.className = 'barra';
     const texto = document.createElement('span');
     texto.className = 'texto';
-    texto.textContent = 'Arrastra sobre el texto que quieres copiar';
+
+    // Texto o Código (respeta la sangría). Se recuerda la última elección.
+    let codigo = false;
+    let elegido = false; // la persona ya tocó el interruptor: no se pisa con lo guardado
+    const modo = document.createElement('div');
+    modo.className = 'modo';
+    modo.setAttribute('role', 'group');
+    modo.setAttribute('aria-label', 'Qué vas a copiar');
+    const botonModo = (icono, nombre, valor, ayuda) => {
+      const b = document.createElement('button');
+      b.title = ayuda;
+      b.append(Object.assign(document.createElement('span'), { className: 'ico', textContent: icono }), nombre);
+      b.addEventListener('click', (e) => { e.stopPropagation(); ponerModo(valor, true); });
+      return b;
+    };
+    const bTexto = botonModo('Aa', 'Texto', false, 'Texto normal: une los renglones de cada párrafo');
+    const bCodigo = botonModo('{ }', 'Código', true, 'Código: respeta la sangría, los espacios y los renglones (tecla C)');
+    modo.append(bTexto, bCodigo);
+    function ponerModo(valor, guardar) {
+      codigo = valor;
+      bTexto.setAttribute('aria-pressed', String(!valor));
+      bCodigo.setAttribute('aria-pressed', String(valor));
+      texto.textContent = valor ? 'Arrastra sobre el código que quieres copiar' : 'Arrastra sobre el texto que quieres copiar';
+      if (guardar) {
+        elegido = true;
+        Promise.resolve(api.storage.local.set({ codigo: valor })).catch(() => {});
+        if (valor) Promise.resolve(api.runtime.sendMessage({ tipo: 'preparar', codigo: true })).catch(() => {});
+      }
+    }
+    ponerModo(false, false);
+    // La última elección se aplica en cuanto llega, sin retrasar la aparición del selector.
+    Promise.resolve(api.storage.local.get('codigo'))
+      .then((d) => { if (!elegido && d && d.codigo) ponerModo(true, false); })
+      .catch(() => {});
+
     const todo = document.createElement('button');
     todo.textContent = 'Toda la pantalla';
     const x = document.createElement('button');
@@ -253,7 +301,7 @@
     x.title = 'Cancelar (Esc)';
     x.setAttribute('aria-label', 'Cancelar');
     x.textContent = '✕';
-    barra.append(svgMarca(), texto, todo, x);
+    barra.append(svgMarca(), texto, modo, todo, x);
     capa.append(lienzo, velo, sel, barra);
     raiz.append(estilo, capa);
     document.documentElement.append(host);
@@ -273,8 +321,9 @@
       c.getContext('2d').drawImage(lienzo, sx, sy, sw, sh, 0, 0, sw, sh);
       const img = c.toDataURL('image/png');
       cerrar();
-      await leer(img);
+      await leer(img, codigo);
     }
+    atajoModo = () => ponerModo(!codigo, true);
 
     x.addEventListener('click', (e) => { e.stopPropagation(); cerrar(); });
     todo.addEventListener('click', (e) => {

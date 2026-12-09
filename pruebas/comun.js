@@ -98,5 +98,11 @@ leerTexto = async (...args) => {
 }
 
 
-module.exports = { CHROMIUM: buscarChromium(), CASOS, parecido, servidor, copiaDePrueba };
+// Modo Código (pruebas/demo/codigo.html): Python con sangría de 4 y JavaScript oscuro con sangría de 2.
+const CASOS_CODIGO = [
+  { id: 'py', esperado: 'def promedio(numeros):\n    if not numeros:\n        return 0\n    total = 0\n    for n in numeros:\n        if n > 0:\n            total += n\n    return total / len(numeros)' },
+  { id: 'js', esperado: 'function saludar(nombre) {\n  const hora = new Date().getHours();\n  if (hora < 12) {\n    return "Buenos días, " + nombre;\n  }\n\n  // por la tarde\n  return "Buenas tardes, " + nombre;\n}' },
+];
+
+module.exports = { CHROMIUM: buscarChromium(), CASOS, CASOS_CODIGO, parecido, servidor, copiaDePrueba };
 

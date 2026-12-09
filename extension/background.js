@@ -45,24 +45,28 @@ function prepararDocumentoOculto() {
 }
 
 // Carga el lector mientras la persona recorta, para que al soltar ya esté listo.
-function prepararLector() {
-  if (EN_FONDO) return OCR.preparar();
+// codigo: true/false; si no se indica, se usa la última elección guardada.
+async function prepararLector(codigo) {
+  if (codigo === undefined) {
+    try { codigo = !!(await api.storage.local.get('codigo')).codigo; } catch (e) { codigo = false; }
+  }
+  if (EN_FONDO) return OCR.preparar(codigo);
   prepararDocumentoOculto()
-    .then(() => api.runtime.sendMessage({ tipo: 'preparar-oculto' }))
+    .then(() => api.runtime.sendMessage({ tipo: 'preparar-oculto', codigo }))
     .catch(() => {});
 }
 
 // Lee la imagen y avisa del progreso a la pestaña. Devuelve { texto, confianza, idioma }.
-async function leerTexto(img, tabId) {
+async function leerTexto(img, tabId, codigo = false) {
   const progreso = (texto) => api.tabs.sendMessage(tabId, { tipo: 'progreso', texto }).catch(() => {});
   if (EN_FONDO) {
     let ultimo = '';
     return OCR.extraer(img, 'auto', (m) => {
       if (m.texto && m.texto !== ultimo) progreso(ultimo = m.texto);
-    });
+    }, { codigo });
   }
   await prepararDocumentoOculto();
-  const r = await api.runtime.sendMessage({ tipo: 'ocr-oculto', img, tabId });
+  const r = await api.runtime.sendMessage({ tipo: 'ocr-oculto', img, tabId, codigo });
   if (!r || r.error) throw new Error(r ? r.error : 'sin respuesta del lector');
   return r;
 }
@@ -72,11 +76,12 @@ api.action.onClicked.addListener(iniciar);
 api.runtime.onMessage.addListener((msg, sender, responder) => {
   if (!msg) return;
   if (msg.tipo === 'leer' && sender.tab) {
-    leerTexto(msg.img, sender.tab.id)
+    leerTexto(msg.img, sender.tab.id, !!msg.codigo)
       .then((r) => responder({ ok: true, texto: r.texto, idioma: r.idioma, confianza: r.confianza }))
       .catch((e) => responder({ ok: false, error: String(e && e.message || e) }));
     return true; // respuesta asíncrona
   }
+  if (msg.tipo === 'preparar') prepararLector(!!msg.codigo);
   if (msg.tipo === 'progreso-oculto') {
     api.tabs.sendMessage(msg.tabId, { tipo: 'progreso', texto: msg.texto }).catch(() => {});
   }

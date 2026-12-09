@@ -46,8 +46,15 @@ Todo pasa en la misma página: no se abren pestañas ni ventanas.
 | Imagen dentro de una página | Botón **Texto+** y recortar |
 | Video (YouTube, cursos, clases) | Botón **Texto+** y recortar. El cuadro se congela al tocar el botón |
 | Toda la pantalla de la pestaña | Botón **Texto+** → **Toda la pantalla** |
+| Código (editores, tutoriales, videos de programación) | En la barra elige **{ } Código** (o pulsa <kbd>C</kbd>) y recorta |
 
 También está en el clic derecho (en PC): **Extraer texto de la pantalla**. Para cancelar, pulsa <kbd>Esc</kbd> o toca ✕.
+
+### Modo Código
+
+En la barra del selector hay dos opciones: **Aa Texto** (une los renglones de cada párrafo) y **{ } Código**. En modo Código el texto copiado **respeta la sangría** (2 o 4 espacios, según el archivo), los espacios entre palabras y los renglones vacíos, en cualquier lenguaje. Funciona con temas claros y oscuros. Texto+ recuerda la última opción que elegiste.
+
+El modo Código lee en inglés para acertar mejor los números y los símbolos: los acentos de comentarios en español pueden salir sin tilde.
 
 ### Límites conocidos
 
@@ -85,11 +92,11 @@ Mientras tanto el aviso dice qué está haciendo (*Descargando idioma…*). Desp
 
 ### Firefox (PC)
 
-- **Para probar:** `about:debugging` → **Este Firefox** → **Cargar complemento temporal** → elige `texto-plus-1.1.1.xpi`.
+- **Para probar:** `about:debugging` → **Este Firefox** → **Cargar complemento temporal** → elige `texto-plus-1.2.0.xpi`.
   Se quita al cerrar Firefox.
 - **Permanente:** Firefox solo instala para siempre complementos firmados por Mozilla. Firmarlo es gratis:
   1. Entra a <https://addons.mozilla.org/developers/> → **Enviar un nuevo complemento** → **En tu propio sitio**.
-  2. Sube `texto-plus-1.1.1.xpi`. Si te pide el código fuente, sube el zip de este repositorio:
+  2. Sube `texto-plus-1.2.0.xpi`. Si te pide el código fuente, sube el zip de este repositorio:
      `lib/` contiene Tesseract.js 7.0.0 sin modificar, tal como viene en npm.
   3. Descarga el `.xpi` firmado y arrástralo a Firefox.
 
@@ -115,6 +122,7 @@ Para desarrollar: activa **Depuración remota por USB** en los ajustes de Firefo
 | `offscreen` | (Chrome) Correr el lector en un documento oculto de la extensión |
 | `unlimitedStorage` | Guardar los diccionarios de idiomas para usarlos sin internet |
 | `contextMenus` | Opción del clic derecho (en PC) |
+| `storage` | Recordar si elegiste Texto o Código |
 
 No pide acceso permanente a ninguna página, no lee tu historial y no envía datos a ningún lado.
 
@@ -171,7 +179,7 @@ el selector funciona con el dedo, el aviso pasó por *Preparando idioma…* a **
 ```
 npx web-ext lint  --source-dir extension
 npx web-ext build --source-dir extension --artifacts-dir dist --filename "texto-plus-{version}.zip" --overwrite-dest
-copy dist\texto-plus-1.1.1.zip dist\texto-plus-1.1.1.xpi
+copy dist\texto-plus-1.2.0.zip dist\texto-plus-1.2.0.xpi
 ```
 
 ## Créditos
