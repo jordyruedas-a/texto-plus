@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versión" src="https://img.shields.io/badge/versión-1.1.1-3b82f6">
+  <img alt="Versión" src="https://img.shields.io/badge/versión-1.2.1-3b82f6">
   <img alt="Manifest V3" src="https://img.shields.io/badge/Manifest-V3-1c1c1f">
   <img alt="Navegadores" src="https://img.shields.io/badge/Chrome%20·%20Edge%20·%20Firefox%20·%20Firefox%20Android-compatible-3b82f6">
   <img alt="OCR local" src="https://img.shields.io/badge/OCR-Tesseract.js%20(local)-0ea5e9">
@@ -65,6 +65,12 @@ El modo Código lee en inglés para acertar mejor los números y los símbolos: 
   El botón muestra un **!** rojo unos segundos.
 - La letra a mano y el texto muy chico o borroso salen con errores. Si eso pasa, recorta un área más ajustada al texto.
 
+### Memoria
+
+El lector (Tesseract en WebAssembly + el idioma) ocupa decenas de MB. Desde la 1.2.1 se apaga solo tras 90 s sin
+uso y se vuelve a crear al leer otra vez (1–2 s más; el idioma ya está guardado y no se descarga de nuevo). En Firefox
+esto importa porque el fondo de la extensión es una página que no se cierra.
+
 ## Cómo detecta el idioma
 
 1. **Primero español e inglés.** Lee el recorte una sola vez con español e inglés, que es lo más común.
@@ -85,18 +91,18 @@ Mientras tanto el aviso dice qué está haciendo (*Descargando idioma…*). Desp
 
 ### Chrome, Edge, Opera, Brave
 
-1. Descarga `texto-plus-1.1.1.zip` de [Releases](../../releases) y descomprímelo.
+1. Descarga `texto-plus-1.2.1.zip` de [Releases](../../releases) y descomprímelo.
 2. Abre `chrome://extensions` y activa el **Modo de desarrollador**.
 3. Pulsa **Cargar descomprimida** y elige la carpeta descomprimida, la que contiene `manifest.json`.
 4. Opcional: fija el botón con el ícono de rompecabezas 🧩.
 
 ### Firefox (PC)
 
-- **Para probar:** `about:debugging` → **Este Firefox** → **Cargar complemento temporal** → elige `texto-plus-1.2.0.xpi`.
+- **Para probar:** `about:debugging` → **Este Firefox** → **Cargar complemento temporal** → elige `texto-plus-1.2.1.xpi`.
   Se quita al cerrar Firefox.
 - **Permanente:** Firefox solo instala para siempre complementos firmados por Mozilla. Firmarlo es gratis:
   1. Entra a <https://addons.mozilla.org/developers/> → **Enviar un nuevo complemento** → **En tu propio sitio**.
-  2. Sube `texto-plus-1.2.0.xpi`. Si te pide el código fuente, sube el zip de este repositorio:
+  2. Sube `texto-plus-1.2.1.xpi`. Si te pide el código fuente, sube el zip de este repositorio:
      `lib/` contiene Tesseract.js 7.0.0 sin modificar, tal como viene en npm.
   3. Descarga el `.xpi` firmado y arrástralo a Firefox.
 
@@ -179,7 +185,7 @@ el selector funciona con el dedo, el aviso pasó por *Preparando idioma…* a **
 ```
 npx web-ext lint  --source-dir extension
 npx web-ext build --source-dir extension --artifacts-dir dist --filename "texto-plus-{version}.zip" --overwrite-dest
-copy dist\texto-plus-1.2.0.zip dist\texto-plus-1.2.0.xpi
+copy dist\texto-plus-1.2.1.zip dist\texto-plus-1.2.1.xpi
 ```
 
 ## Créditos

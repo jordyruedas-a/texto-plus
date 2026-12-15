@@ -243,7 +243,24 @@ const OCR = (() => {
   // En 'auto' lee primero con español e inglés, que es lo más común y lo más rápido: una sola pasada.
   // Solo si esa lectura sale dudosa detecta el alfabeto, y otro alfabeto gana únicamente con
   // una lectura claramente mejor (así un texto latino nunca termina con letras rusas o griegas).
-  async function extraer(src, idioma, alProgresar, { codigo = false } = {}) {
+  // Cada lector (WebAssembly + idioma) ocupa decenas de MB. En Firefox el fondo es una página que no se cierra,
+  // así que se apagan solos tras un rato sin uso y se vuelven a crear al leer otra vez (el idioma ya está guardado).
+  const SIN_USO_MS = 90_000;
+  let reloj = null, ocupados = 0;
+  function usar() { clearTimeout(reloj); reloj = setTimeout(liberar, SIN_USO_MS); }
+  function liberar() {
+    if (ocupados) return usar();
+    const lista = [...trabajadores.values()];
+    trabajadores.clear();
+    lista.forEach(p => p.then(w => w.terminate()).catch(() => {}));
+  }
+
+  async function extraer(src, idioma, alProgresar, opciones = {}) {
+    ocupados++; clearTimeout(reloj);
+    try { return await extraerYa(src, idioma, alProgresar, opciones); } finally { ocupados--; usar(); }
+  }
+
+  async function extraerYa(src, idioma, alProgresar, { codigo = false } = {}) {
     avisar = alProgresar || (() => {});
     const bmp = await cargar(src);
     const img = preparar(bmp, medir(bmp), codigo);
@@ -284,6 +301,7 @@ const OCR = (() => {
 
   // Deja listo el lector (de texto o de código) mientras la persona recorta.
   function prepararLector(codigo) {
+    usar();
     trabajador(codigo ? 'codigo' : 'spa+eng').catch(() => {});
   }
 
