@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versión" src="https://img.shields.io/badge/versión-1.2.1-3b82f6">
+  <img alt="Versión" src="https://img.shields.io/badge/versión-1.3.0-3b82f6">
   <img alt="Manifest V3" src="https://img.shields.io/badge/Manifest-V3-1c1c1f">
   <img alt="Navegadores" src="https://img.shields.io/badge/Chrome%20·%20Edge%20·%20Firefox%20·%20Firefox%20Android-compatible-3b82f6">
   <img alt="OCR local" src="https://img.shields.io/badge/OCR-Tesseract.js%20(local)-0ea5e9">
@@ -37,6 +37,46 @@ Todo pasa en la misma página: no se abren pestañas ni ventanas.
   <img src="docs/android-selector.png" alt="Texto+ en Firefox para Android" width="260"><br>
   <sub>En Firefox para Android: menú ⋮ → Extensiones → Texto+, y arrastra con el dedo.</sub>
 </p>
+
+## Novedades de la 1.3.0: lee bien casi cualquier captura
+
+Antes la imagen se pasaba al lector casi tal cual, y fallaba justo en lo más común de una pantalla:
+el **modo oscuro**, los **botones de color** y el **código en VS Code** salían en blanco, y si el recorte tomaba el borde
+de otra caja el lector "no veía" nada. Ahora cada imagen pasa por una limpieza (`extension/imagen.js`):
+
+1. Quita de las orillas las franjas lisas (márgenes y bordes de otras cajas que se colaron en el recorte).
+2. Compara cada píxel con el fondo de **su** zona (mediana local), así da igual si la letra es clara u oscura.
+3. Agrupa las manchas y quita las que no son letras: marcos, líneas, esquinas redondeadas, fotos, ruido.
+4. Dibuja todo como letra negra sobre blanco, al tamaño que mejor lee el lector, con margen, y separa
+   los renglones que vienen muy pegados.
+5. Si la lectura sale dudosa prueba otras versiones (solo lo blanco con contorno, para subtítulos; el fondo de toda
+   la imagen, para títulos muy gruesos; la imagen en gris) y se queda con la más segura.
+
+En **modo Código** cada letra se acomoda en su columna (las fuentes de código son de ancho fijo), así que la sangría,
+los espacios y los guiones bajos `_` salen de la posición real de las letras. Además corrige confusiones típicas:
+llave `}` leída como `J`/`H`/`h`, cero leído como `O`/`o`/`@`, `<li>` leído como `<1i>`, `${...}` y `;` al final.
+
+Con chino o coreano en textos cortos la detección del alfabeto se equivocaba; ahora, si la lectura latina es mala,
+prueba también japonés, chino y coreano.
+
+**Banco de pruebas** (`pruebas/banco`, 40 casos en Chromium con el lector real, a 100 %, 125 % y 200 % de escala):
+
+| | 1.2.1 | 1.3.0 |
+|---|---|---|
+| Precisión media (100 %) | 69.7 % | 99.5 % |
+| Casos perfectos (100 %) | 18 de 33 | 33 de 40 |
+| Modo oscuro, botones, código en tema oscuro | vacío | correcto |
+
+Casos: Segoe, Arial 11 px gris, Times, Georgia cursiva, Verdana, Impact, títulos de 160 px, modo oscuro, botón,
+amarillo sobre rojo, bajo contraste, degradado, subtítulos (con contorno, sobre video y en caja), Comic Sans,
+letra manuscrita, 9 px, mayúsculas espaciadas, correos y enlaces, japonés, chino, coreano y código
+(Python, JavaScript, JSON, Java, HTML, SQL, Bash; temas claros, oscuros y con colores de sintaxis).
+`pruebas/banco/estres.js` intenta romperlo: imagen de 1 px, lisa, transparente, ruido, foto sin texto, JPEG malo,
+pantalla completa, 5000×3000, lecturas simultáneas, imagen dañada. Ruido y fotos sin texto devuelven vacío
+(no basura) y en poco tiempo.
+
+Lo que todavía puede fallar: un carácter suelto en símbolos muy parecidos (`'` contra `"`, triples comillas de Python),
+acentos dentro de código (el lector de código no usa diccionario) y subtítulos encima de otro texto.
 
 ## Qué puede leer
 
@@ -91,18 +131,18 @@ Mientras tanto el aviso dice qué está haciendo (*Descargando idioma…*). Desp
 
 ### Chrome, Edge, Opera, Brave
 
-1. Descarga `texto-plus-1.2.1.zip` de [Releases](../../releases) y descomprímelo.
+1. Descarga `texto-plus-1.3.0.zip` de [Releases](../../releases) y descomprímelo.
 2. Abre `chrome://extensions` y activa el **Modo de desarrollador**.
 3. Pulsa **Cargar descomprimida** y elige la carpeta descomprimida, la que contiene `manifest.json`.
 4. Opcional: fija el botón con el ícono de rompecabezas 🧩.
 
 ### Firefox (PC)
 
-- **Para probar:** `about:debugging` → **Este Firefox** → **Cargar complemento temporal** → elige `texto-plus-1.2.1.xpi`.
+- **Para probar:** `about:debugging` → **Este Firefox** → **Cargar complemento temporal** → elige `texto-plus-1.3.0.xpi`.
   Se quita al cerrar Firefox.
 - **Permanente:** Firefox solo instala para siempre complementos firmados por Mozilla. Firmarlo es gratis:
   1. Entra a <https://addons.mozilla.org/developers/> → **Enviar un nuevo complemento** → **En tu propio sitio**.
-  2. Sube `texto-plus-1.2.1.xpi`. Si te pide el código fuente, sube el zip de este repositorio:
+  2. Sube `texto-plus-1.3.0.xpi`. Si te pide el código fuente, sube el zip de este repositorio:
      `lib/` contiene Tesseract.js 7.0.0 sin modificar, tal como viene en npm.
   3. Descarga el `.xpi` firmado y arrástralo a Firefox.
 
@@ -140,6 +180,7 @@ extension/
   background.js      captura la pestaña al tocar el botón, abre el selector y lee el recorte
   seleccion.js       selector de área y aviso "Texto copiado" (Shadow DOM, mouse y dedo)
   offscreen.html/js  documento oculto donde corre el lector en Chrome
+  imagen.js          limpieza de la imagen (fondo local, manchas, tamaño, renglones)
   ocr.js             motor: detección de alfabeto, idioma y lectura (Tesseract.js)
   idiomas.js         lista de idiomas, alfabeto → idioma, palabras frecuentes
   lib/               Tesseract.js 7.0.0 y su núcleo WebAssembly, incluidos para que funcione sin servidores externos
@@ -158,6 +199,9 @@ así que el lector corre en `offscreen.html`.
 npm install
 npm run prueba:chrome      # Chromium con la extensión cargada
 npm run prueba:firefox     # Firefox real como complemento temporal
+node pruebas/banco/banco.js 1      # banco de precisión (escala 1, 1.25, 2…)
+node pruebas/banco/estres.js       # pruebas para romperlo
+node pruebas/banco/leer.js foto.png [codigo]   # leer cualquier imagen con el lector real
 ```
 
 Cada prueba abre `pruebas/demo`, activa Texto+, recorta ocho zonas y compara el texto leído con el esperado.
@@ -185,7 +229,7 @@ el selector funciona con el dedo, el aviso pasó por *Preparando idioma…* a **
 ```
 npx web-ext lint  --source-dir extension
 npx web-ext build --source-dir extension --artifacts-dir dist --filename "texto-plus-{version}.zip" --overwrite-dest
-copy dist\texto-plus-1.2.1.zip dist\texto-plus-1.2.1.xpi
+copy dist\texto-plus-1.3.0.zip dist\texto-plus-1.3.0.xpi
 ```
 
 ## Créditos

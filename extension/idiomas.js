@@ -23,7 +23,7 @@ const POR_ALFABETO = {
   Latin: 'spa+eng', Cyrillic: 'rus', Greek: 'ell', Arabic: 'ara', Hebrew: 'heb',
   Devanagari: 'hin', Bengali: 'ben', Tamil: 'tam', Telugu: 'tel', Kannada: 'kan', Malayalam: 'mal',
   Gujarati: 'guj', Gurmukhi: 'pan', Thai: 'tha', Lao: 'lao', Khmer: 'khm', Myanmar: 'mya',
-  Japanese: 'jpn', Han: 'chi_sim', Hangul: 'kor', Korean: 'kor', Georgian: 'kat', Armenian: 'hye',
+  Japanese: 'jpn', Katakana: 'jpn', Hiragana: 'jpn', Han: 'chi_sim', Hangul: 'kor', Korean: 'kor', Georgian: 'kat', Armenian: 'hye',
   Ethiopic: 'amh', Sinhala: 'sin', Tibetan: 'bod', Syriac: 'syr',
 };
 

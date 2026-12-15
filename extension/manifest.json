@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Texto+",
   "short_name": "Texto+",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "Toca el botón, recorta el texto que ves (video, imagen o página) y queda copiado. Cualquier idioma, todo en tu dispositivo.",
   "permissions": [
     "activeTab",
@@ -34,6 +34,7 @@
     "scripts": [
       "lib/tesseract.min.js",
       "idiomas.js",
+      "imagen.js",
       "ocr.js",
       "background.js"
     ]
